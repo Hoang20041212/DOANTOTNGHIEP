@@ -1,0 +1,7 @@
+@extends('layouts.admin',['title'=>'Dashboard'])
+@section('content')
+<form class="filters card" method="get"><label>Khoảng thời gian</label><select name="days" onchange="this.form.submit()"><option value="1" @selected($days===1)>Today</option><option value="7" @selected($days===7)>7 days</option><option value="30" @selected($days===30)>30 days</option></select></form>
+<div class="grid">@foreach($metrics as $label=>$value)<div class="card metric"><span class="muted">{{ $label }}</span><strong>{{ is_numeric($value) ? number_format($value) : $value }}</strong></div>@endforeach</div>
+<div class="grid"><section class="card"><h2>Content · {{ $days }} ngày</h2>@foreach($content as $label=>$value)<p>{{ ucfirst($label) }} <strong style="float:right">{{ number_format($value) }}</strong></p>@endforeach</section><section class="card"><h2>Commerce · {{ $days }} ngày</h2>@foreach($commerce as $label=>$value)<p>{{ ucfirst($label) }} <strong style="float:right">{{ number_format($value) }}</strong></p>@endforeach</section></div>
+<section class="card"><h2>User registrations</h2>@forelse($growth as $point)<div style="display:grid;grid-template-columns:110px 1fr 40px;gap:10px;align-items:center;margin:9px 0"><span>{{ $point->day }}</span><div class="bar" style="width:{{ min(100,max(2,$point->total*8)) }}%"></div><strong>{{ $point->total }}</strong></div>@empty<p class="muted">Không có đăng ký mới trong kỳ.</p>@endforelse</section>
+@endsection

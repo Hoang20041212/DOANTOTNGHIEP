@@ -1,0 +1,1549 @@
+openapi: 3.0.3
+info:
+  title: Lume API
+  version: 1.7.0-phase15
+  description: Phase 15 contract with persisted commerce and signed MoMo/VNPay sandbox payment flows.
+servers:
+  - url: http://10.0.2.2:8000/api/v1
+    description: Android emulator development
+  - url: https://staging-api.example.com/api/v1
+    description: Staging placeholder
+  - url: https://api.example.com/api/v1
+    description: Production placeholder
+tags:
+  - name: Auth
+  - name: Users
+  - name: Posts
+  - name: Media
+  - name: Moments
+  - name: Chat
+  - name: Products
+  - name: Cart
+  - name: Addresses
+  - name: Orders
+  - name: Payments
+  - name: Explore
+  - name: Notifications
+  - name: Devices
+paths:
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      parameters:
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: 'Cursor page with next_cursor, has_more, and unread_count'}
+  /notifications/{notification}/read:
+    patch:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      parameters:
+        - {name: notification, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Owned notification marked read}
+        '404': {description: Missing or belongs to another user}
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      operationId: markAllNotificationsRead
+      responses:
+        '200': {description: All owned notifications marked read}
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      operationId: getUnreadNotificationCount
+      responses:
+        '200': {description: Current persisted unread_count}
+  /devices:
+    post:
+      tags: [Devices]
+      operationId: registerDeviceToken
+      responses:
+        '200': {description: Existing token refreshed}
+        '201': {description: Token registered}
+  /devices/{device}:
+    delete:
+      tags: [Devices]
+      operationId: removeDeviceToken
+      parameters:
+        - {name: device, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Token removed idempotently}
+  /explore:
+    get:
+      tags: [Explore]
+      operationId: getExplore
+      parameters:
+        - {name: category, in: query, schema: {type: string, enum: [for_you, trending, technology, travel, photography, entertainment, lifestyle, video, shop]}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 30, default: 20}}
+      responses:
+        '200': {description: 'Aggregated trending_topics, suggested_creators, and mixed content with cursor metadata'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /trending:
+    get:
+      tags: [Explore]
+      operationId: getTrending
+      responses:
+        '200': {description: Topics generated from visible posts in the last seven days}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /search:
+    get:
+      tags: [Explore]
+      operationId: searchDiscovery
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 100}}
+        - {name: type, in: query, schema: {type: string, enum: [all, users, posts, products], default: all}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+      responses:
+        '200': {description: Sectioned all-results or cursor-paginated typed results}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+      responses:
+        '201': {$ref: '#/components/responses/AuthSuccess'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/AuthSuccess'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      responses:
+        '204': {description: Session revoked}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      operationId: refreshSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/AuthSuccess'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getAuthenticatedUser
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/AuthUser'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      security: []
+      operationId: forgotPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '200': {$ref: '#/components/responses/MessageSuccess'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      security: []
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, email, password, password_confirmation]
+              properties:
+                token: {type: string}
+                email: {type: string, format: email}
+                password: {type: string, format: password}
+                password_confirmation: {type: string, format: password}
+      responses:
+        '204': {description: Password reset}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /users:
+    get:
+      tags: [Users]
+      operationId: searchUsers
+      parameters:
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 100}
+      responses:
+        '200': {description: Up to 30 user summaries for new conversation}
+  /users/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Users]
+      operationId: getUser
+      responses:
+        '200':
+          description: User profile detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/UserProfileDetail'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /me:
+    patch:
+      tags: [Users]
+      operationId: updateCurrentUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserUpdateRequest'}
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/UserProfileDetail'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /users/{id}/posts:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Posts]
+      operationId: getUserPosts
+      description: Returns posts authored by the user. Own viewers see public, followers, and private posts; followers see public and followers posts; strangers see public posts only.
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Cursor-paginated Post resources visible to the viewer
+  /users/{id}/followers:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Users]
+      operationId: getUserFollowers
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {description: Cursor-paginated followers}
+  /users/{id}/following:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Users]
+      operationId: getUserFollowing
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {description: Cursor-paginated followed users}
+  /users/{id}/follow:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Users]
+      operationId: followUser
+      responses:
+        '201': {$ref: '#/components/responses/MessageSuccess'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    delete:
+      tags: [Users]
+      operationId: unfollowUser
+      responses:
+        '204': {description: Follow relation removed or already absent}
+  /feed:
+    get:
+      tags: [Posts]
+      operationId: getFeed
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Cursor-paginated feed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostListEnvelope'}
+  /posts:
+    post:
+      tags: [Posts]
+      operationId: createPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePostRequest'}
+      responses:
+        '201':
+          description: Post created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Post'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /posts/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Posts]
+      operationId: getPost
+      responses:
+        '200':
+          description: Post detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Post'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Posts]
+      operationId: updatePost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePostRequest'}
+      responses:
+        '200':
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Post'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    delete:
+      tags: [Posts]
+      operationId: deletePost
+      responses:
+        '204': {description: Post soft-deleted}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /posts/{id}/comments:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Posts]
+      operationId: getPostComments
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Cursor-paginated comments
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CommentListEnvelope'}
+    post:
+      tags: [Posts]
+      operationId: createComment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: {type: string}
+                parent_comment_id: {$ref: '#/components/schemas/NullableUlid'}
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Comment'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /posts/{id}/like:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Posts]
+      operationId: likePost
+      responses:
+        '201': {$ref: '#/components/responses/MessageSuccess'}
+    delete:
+      tags: [Posts]
+      operationId: unlikePost
+      responses:
+        '204': {description: Like removed or already absent}
+  /posts/{id}/save:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Posts]
+      operationId: savePost
+      responses:
+        '201': {$ref: '#/components/responses/MessageSuccess'}
+    delete:
+      tags: [Posts]
+      operationId: unsavePost
+      responses:
+        '204': {description: Saved relation removed or already absent}
+  /conversations:
+    get:
+      tags: [Chat]
+      operationId: getConversations
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Cursor-paginated conversations
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConversationListEnvelope'}
+    post:
+      tags: [Chat]
+      operationId: createConversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, member_ids]
+              properties:
+                type: {type: string, enum: [direct]}
+                member_ids:
+                  type: array
+                  minItems: 1
+                  items: {$ref: '#/components/schemas/Ulid'}
+      responses:
+        '201':
+          description: Conversation created or existing direct conversation returned
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Conversation'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /conversations/groups:
+    post:
+      tags: [Chat]
+      operationId: createGroupConversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, member_ids]
+              properties:
+                name: {type: string, minLength: 2, maxLength: 80}
+                description: {type: string, nullable: true, maxLength: 500}
+                media_id: {$ref: '#/components/schemas/NullableUlid'}
+                member_ids:
+                  type: array
+                  minItems: 2
+                  maxItems: 49
+                  uniqueItems: true
+                  items: {$ref: '#/components/schemas/Ulid'}
+      responses:
+        '201': {description: Group created; current user is owner}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /conversations/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Chat]
+      operationId: getConversation
+      responses:
+        '200': {description: Conversation detail including group roles}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    patch:
+      tags: [Chat]
+      operationId: updateGroupConversation
+      responses:
+        '200': {description: 'Group name, description, or avatar updated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /conversations/{id}/members:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Chat]
+      operationId: addGroupMembers
+      responses:
+        '200': {description: Members added by owner or admin}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /conversations/{id}/members/{userId}:
+    delete:
+      tags: [Chat]
+      operationId: removeGroupMember
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {name: userId, in: path, required: true, schema: {$ref: '#/components/schemas/Ulid'}}
+      responses:
+        '200': {description: Member removed}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /conversations/{id}/leave:
+    post:
+      tags: [Chat]
+      operationId: leaveGroup
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: Member left group}
+        '422': {description: Owner must transfer ownership first}
+  /conversations/{id}/transfer-owner:
+    post:
+      tags: [Chat]
+      operationId: transferGroupOwnership
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: Ownership transferred; former owner becomes admin}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /conversations/{id}/admins/{userId}:
+    post:
+      tags: [Chat]
+      operationId: promoteGroupAdmin
+      responses:
+        '200': {description: Member promoted by owner}
+    delete:
+      tags: [Chat]
+      operationId: demoteGroupAdmin
+      responses:
+        '200': {description: Admin demoted by owner}
+  /conversations/{id}/messages:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Chat]
+      operationId: getMessages
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Cursor-paginated message history
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MessageListEnvelope'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Chat]
+      operationId: sendMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SendMessageRequest'}
+      responses:
+        '201':
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Message'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /conversations/{id}/delivered:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Chat]
+      operationId: markConversationDelivered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [last_delivered_message_id]
+              properties:
+                last_delivered_message_id: {$ref: '#/components/schemas/Ulid'}
+      responses:
+        '200': {description: Membership delivery cursor updated}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /conversations/{id}/read:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Chat]
+      operationId: markConversationRead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [last_read_message_id]
+              properties:
+                last_read_message_id: {$ref: '#/components/schemas/Ulid'}
+      responses:
+        '200': {description: Membership read cursor updated}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /messages/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    delete:
+      tags: [Chat]
+      operationId: deleteOwnMessage
+      responses:
+        '204': {description: Message soft-deleted}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /messages/{id}/reactions:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Chat]
+      operationId: addMessageReaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reaction]
+              properties:
+                reaction: {type: string, enum: [heart, like, laugh, wow]}
+      responses:
+        '201': {description: User reaction replaced and message returned}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /messages/{id}/reactions/{reaction}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+      - name: reaction
+        in: path
+        required: true
+        schema: {type: string, enum: [heart, like, laugh, wow]}
+    delete:
+      tags: [Chat]
+      operationId: removeMessageReaction
+      responses:
+        '204': {description: Own reaction removed or already absent}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /broadcasting/auth:
+    post:
+      tags: [Chat]
+      operationId: authorizePrivateBroadcastChannel
+      description: Pusher-compatible private/presence channel auth using the bearer access token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [socket_id, channel_name]
+              properties:
+                socket_id: {type: string}
+                channel_name: {type: string}
+      responses:
+        '200': {description: Pusher auth signature}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /products:
+    get:
+      tags: [Products]
+      security: []
+      operationId: getProducts
+      parameters:
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: category, in: query, schema: {type: string}}
+        - {name: shop, in: query, schema: {$ref: '#/components/schemas/Ulid'}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: sort, in: query, schema: {type: string, enum: [newest, popular, price_asc, price_desc]}}
+      responses:
+        '200':
+          description: Cursor-paginated products
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductListEnvelope'}
+  /products/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Products]
+      security: []
+      operationId: getProduct
+      responses:
+        '200':
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Product'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /shop/categories:
+    get:
+      tags: [Products]
+      operationId: getProductCategories
+      responses:
+        '200': {description: Active ordered product categories}
+  /shops/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [Products]
+      operationId: getShop
+      responses:
+        '200': {description: Shop and owner summary}
+  /shops/{id}/products:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [Products]
+      operationId: getShopProducts
+      responses:
+        '200': {description: Cursor-paginated shop products}
+  /products/{id}/favorite:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [Products]
+      operationId: favoriteProduct
+      responses:
+        '200': {description: Favorite persisted}
+    delete:
+      tags: [Products]
+      operationId: unfavoriteProduct
+      responses:
+        '200': {description: Favorite removed}
+  /cart:
+    get:
+      tags: [Cart]
+      operationId: getCart
+      responses:
+        '200':
+          description: Current cart
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Cart'}
+  /cart/items:
+    post:
+      tags: [Cart]
+      operationId: addCartItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, quantity]
+              properties:
+                product_id: {$ref: '#/components/schemas/Ulid'}
+                quantity: {type: integer, minimum: 1}
+      responses:
+        '201':
+          description: Cart item created or quantity merged
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Cart'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /cart/items/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    patch:
+      tags: [Cart]
+      operationId: updateCartItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Cart item updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Cart'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Cart]
+      operationId: deleteCartItem
+      responses:
+        '200': {description: Cart item deleted; refreshed Cart returned}
+  /addresses:
+    get:
+      tags: [Addresses]
+      operationId: getAddresses
+      responses:
+        '200': {description: Current user's addresses}
+    post:
+      tags: [Addresses]
+      operationId: createAddress
+      responses:
+        '201': {description: Address created}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /addresses/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    patch:
+      tags: [Addresses]
+      operationId: updateAddress
+      responses:
+        '200': {description: Owned address updated}
+    delete:
+      tags: [Addresses]
+      operationId: deleteAddress
+      responses:
+        '200': {description: Owned address deleted}
+  /orders:
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateOrderRequest'}
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Order'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    get:
+      tags: [Orders]
+      operationId: getOrders
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: Page-paginated orders
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderListEnvelope'}
+  /orders/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      responses:
+        '200':
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Order'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /orders/{id}/cancel:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Orders]
+      operationId: cancelOrder
+      responses:
+        '200':
+          description: Cancelled order
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Order'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /orders/{id}/payments:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      tags: [Payments]
+      operationId: createPayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider]
+              properties:
+                provider: {type: string, enum: [momo, vnpay]}
+      responses:
+        '201':
+          description: Gateway payment attempt created from server-side Order amount
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Payment'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /payments/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      responses:
+        '200':
+          description: Owned payment attempt status
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Payment'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /payments/momo/ipn:
+    post:
+      tags: [Payments]
+      security: []
+      operationId: momoPaymentIpn
+      description: Public MoMo callback protected by HMAC-SHA256 signature verification.
+      responses:
+        '200': {description: IPN acknowledged}
+        '400': {description: Invalid signature}
+  /payments/vnpay/ipn:
+    get:
+      tags: [Payments]
+      security: []
+      operationId: vnpayPaymentIpn
+      description: Public VNPay IPN protected by vnp_SecureHash verification.
+      responses:
+        '200': {description: VNPay RspCode acknowledgement}
+  /payments/return:
+    get:
+      tags: [Payments]
+      security: []
+      operationId: paymentReturnRedirect
+      description: UX-only redirect; never updates Payment or Order state.
+      responses:
+        '302': {description: Redirect to Flutter /payment/result}
+  /media:
+    post:
+      tags: [Media]
+      operationId: uploadMedia
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, type]
+              properties:
+                file: {type: string, format: binary}
+                type: {type: string, enum: [image, video]}
+      responses:
+        '201':
+          description: Media uploaded to Cloudinary
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Media'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /moments:
+    get:
+      tags: [Moments]
+      operationId: getActiveMoments
+      responses:
+        '200':
+          description: Active Moments only
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: '#/components/schemas/Moment'}}
+    post:
+      tags: [Moments]
+      operationId: createMoment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [media_id]
+              properties:
+                media_id: {$ref: '#/components/schemas/Ulid'}
+                caption: {type: string, nullable: true, maxLength: 500}
+      responses:
+        '201':
+          description: Moment created with server-controlled 24-hour expiry
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SuccessEnvelope'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Moment'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /moments/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    delete:
+      tags: [Moments]
+      operationId: deleteMoment
+      responses:
+        '204': {description: Moment deleted by owner}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Ulid'}
+    Cursor:
+      name: cursor
+      in: query
+      schema: {type: string, nullable: true}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+  responses:
+    AuthSuccess:
+      description: Authenticated
+      content:
+        application/json:
+          schema:
+            allOf:
+              - {$ref: '#/components/schemas/SuccessEnvelope'}
+              - type: object
+                properties:
+                  data: {$ref: '#/components/schemas/AuthToken'}
+    MessageSuccess:
+      description: Request accepted
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SuccessEnvelope'}
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+    Unauthenticated:
+      description: Authentication required or invalid
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+    Conflict:
+      description: Current resource state conflicts with the request
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  schemas:
+    Media:
+      type: object
+      required: [id, url, type]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        url: {type: string, format: uri}
+        thumbnail_url: {type: string, format: uri, nullable: true}
+        type: {type: string, enum: [image, video]}
+        width: {type: integer, nullable: true}
+        height: {type: integer, nullable: true}
+        duration: {type: number, format: float, nullable: true}
+    Moment:
+      type: object
+      required: [id, user, media, view_count, created_at, expires_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        user: {$ref: '#/components/schemas/UserSummary'}
+        media: {$ref: '#/components/schemas/Media'}
+        caption: {type: string, nullable: true}
+        view_count: {type: integer, minimum: 0}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        expires_at: {$ref: '#/components/schemas/Timestamp'}
+    Ulid:
+      type: string
+      minLength: 26
+      maxLength: 26
+      pattern: '^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$'
+      example: 01K35A7Y6M3Y9VKPQ52CZ7AGWZ
+    NullableUlid:
+      allOf:
+        - {$ref: '#/components/schemas/Ulid'}
+      nullable: true
+    Timestamp:
+      type: string
+      format: date-time
+      example: '2026-08-23T14:30:00Z'
+    MoneyVnd:
+      type: integer
+      format: int64
+      minimum: 0
+      example: 289000
+    SuccessEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success: {type: boolean, enum: [true]}
+        data: {}
+        message: {type: string, nullable: true}
+    ErrorEnvelope:
+      type: object
+      required: [success, message, code]
+      properties:
+        success: {type: boolean, enum: [false]}
+        message: {type: string}
+        code:
+          type: string
+          enum: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, SERVER_ERROR]
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
+    CursorMeta:
+      type: object
+      required: [next_cursor, has_more]
+      properties:
+        next_cursor: {type: string, nullable: true}
+        has_more: {type: boolean}
+    PageMeta:
+      type: object
+      required: [current_page, last_page, per_page, total, has_more]
+      properties:
+        current_page: {type: integer}
+        last_page: {type: integer}
+        per_page: {type: integer}
+        total: {type: integer}
+        has_more: {type: boolean}
+    RegisterRequest:
+      type: object
+      required: [display_name, username, email, password]
+      properties:
+        display_name: {type: string}
+        username: {type: string}
+        email: {type: string, format: email}
+        password: {type: string, format: password}
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier: {type: string}
+        password: {type: string, format: password}
+    AuthUser:
+      type: object
+      required: [id, username, email, display_name, avatar_url]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        username: {type: string}
+        email: {type: string, format: email}
+        display_name: {type: string}
+        avatar_url: {type: string, format: uri, nullable: true}
+    AuthToken:
+      type: object
+      required: [token_type, access_token, expires_in, refresh_token, user]
+      properties:
+        token_type: {type: string, enum: [Bearer]}
+        access_token: {type: string}
+        expires_in: {type: integer, description: Seconds until access-token expiry}
+        refresh_token: {type: string}
+        user: {$ref: '#/components/schemas/AuthUser'}
+    UserSummary:
+      type: object
+      required: [id, username, display_name, avatar_url, is_verified]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        username: {type: string}
+        display_name: {type: string}
+        avatar_url: {type: string, format: uri, nullable: true}
+        is_verified: {type: boolean}
+    UserProfileDetail:
+      allOf:
+        - {$ref: '#/components/schemas/UserSummary'}
+        - type: object
+          required: [bio, cover_url, location, website, account_status, follower_count, following_count, post_count, is_following, created_at, updated_at]
+          properties:
+            bio: {type: string, nullable: true}
+            cover_url: {type: string, format: uri, nullable: true}
+            location: {type: string, nullable: true}
+            website: {type: string, format: uri, nullable: true}
+            account_status: {type: string, enum: [active, suspended, deleted]}
+            follower_count: {type: integer, minimum: 0}
+            following_count: {type: integer, minimum: 0}
+            post_count: {type: integer, minimum: 0}
+            is_following: {type: boolean}
+            created_at: {$ref: '#/components/schemas/Timestamp'}
+            updated_at: {$ref: '#/components/schemas/Timestamp'}
+    UserUpdateRequest:
+      type: object
+      properties:
+        display_name: {type: string}
+        username: {type: string, minLength: 3, maxLength: 30}
+        avatar_url: {type: string, format: uri, nullable: true}
+        bio: {type: string, nullable: true}
+        cover_url: {type: string, format: uri, nullable: true}
+        location: {type: string, nullable: true}
+        website: {type: string, format: uri, nullable: true}
+    CreatePostRequest:
+      type: object
+      required: [content, visibility, media_ids]
+      properties:
+        content: {type: string}
+        visibility: {type: string, enum: [public, followers, private]}
+        media_ids:
+          type: array
+          items: {$ref: '#/components/schemas/Ulid'}
+    Post:
+      type: object
+      required: [id, content, visibility, author, media, like_count, comment_count, share_count, is_liked, is_saved, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        content: {type: string, nullable: true}
+        visibility: {type: string, enum: [public, followers, private]}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        media:
+          type: array
+          items: {$ref: '#/components/schemas/Media'}
+        like_count: {type: integer, minimum: 0}
+        comment_count: {type: integer, minimum: 0}
+        share_count: {type: integer, minimum: 0}
+        is_liked: {type: boolean}
+        is_saved: {type: boolean}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+    Comment:
+      type: object
+      required: [id, post_id, author, content, like_count, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        post_id: {$ref: '#/components/schemas/Ulid'}
+        parent_comment_id: {$ref: '#/components/schemas/NullableUlid'}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        content: {type: string}
+        like_count: {type: integer, minimum: 0}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+    ReactionSummary:
+      type: object
+      required: [reaction, count, reacted_by_me]
+      properties:
+        reaction: {type: string, enum: [heart, like, laugh, wow]}
+        count: {type: integer, minimum: 1}
+        reacted_by_me: {type: boolean}
+    Message:
+      type: object
+      required: [id, conversation_id, sender, type, reactions, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        conversation_id: {$ref: '#/components/schemas/Ulid'}
+        sender: {$ref: '#/components/schemas/UserSummary'}
+        type: {type: string, enum: [text, image, system]}
+        content: {type: string, nullable: true}
+        media: {allOf: [{$ref: '#/components/schemas/Media'}], nullable: true}
+        reply_to: {allOf: [{$ref: '#/components/schemas/Message'}], nullable: true}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/ReactionSummary'}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+        is_deleted: {type: boolean}
+    SendMessageRequest:
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [text, image]}
+        content: {type: string, nullable: true}
+        media_id: {$ref: '#/components/schemas/NullableUlid'}
+        reply_to_message_id: {$ref: '#/components/schemas/NullableUlid'}
+    Conversation:
+      type: object
+      required: [id, type, members, last_message, unread_count, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        type: {type: string, enum: [direct, group]}
+        name: {type: string, nullable: true, maxLength: 80}
+        description: {type: string, nullable: true}
+        avatar_url: {type: string, format: uri, nullable: true}
+        created_by: {$ref: '#/components/schemas/NullableUlid'}
+        owner: {allOf: [{$ref: '#/components/schemas/UserSummary'}], nullable: true}
+        member_count: {type: integer, minimum: 2, maximum: 50}
+        current_user_role: {type: string, enum: [owner, admin, member]}
+        members:
+          type: array
+          items: {$ref: '#/components/schemas/UserSummary'}
+        last_message: {allOf: [{$ref: '#/components/schemas/Message'}], nullable: true}
+        unread_count: {type: integer, minimum: 0}
+        last_read_message_id: {$ref: '#/components/schemas/NullableUlid'}
+        other_last_delivered_message_id: {$ref: '#/components/schemas/NullableUlid'}
+        other_last_read_message_id: {$ref: '#/components/schemas/NullableUlid'}
+        is_muted: {type: boolean}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+    ShopSummary:
+      type: object
+      required: [id, name, owner]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        name: {type: string}
+        logo_url: {type: string, format: uri, nullable: true}
+        owner: {$ref: '#/components/schemas/UserSummary'}
+    Product:
+      type: object
+      required: [id, shop, name, slug, description, price, stock, sold_count, rating, status, media, is_favorited, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        shop: {$ref: '#/components/schemas/ShopSummary'}
+        name: {type: string}
+        slug: {type: string}
+        description: {type: string}
+        price: {$ref: '#/components/schemas/MoneyVnd'}
+        original_price: {allOf: [{$ref: '#/components/schemas/MoneyVnd'}], nullable: true}
+        stock: {type: integer, minimum: 0}
+        sold_count: {type: integer, minimum: 0}
+        rating: {type: number, format: float, minimum: 0, maximum: 5}
+        status: {type: string, enum: [draft, active, out_of_stock, hidden]}
+        media:
+          type: array
+          items: {$ref: '#/components/schemas/Media'}
+        is_favorited: {type: boolean}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+    CartItem:
+      type: object
+      required: [id, product, quantity, line_total, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        product: {$ref: '#/components/schemas/Product'}
+        quantity: {type: integer, minimum: 1}
+        line_total: {$ref: '#/components/schemas/MoneyVnd'}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+    Cart:
+      type: object
+      required: [id, items, subtotal, total_quantity, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CartItem'}
+        subtotal: {$ref: '#/components/schemas/MoneyVnd'}
+        total_quantity: {type: integer, minimum: 0}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+    CreateOrderRequest:
+      type: object
+      required: [address_id, shipping_method, payment_method, cart_item_ids]
+      properties:
+        address_id: {$ref: '#/components/schemas/Ulid'}
+        shipping_method: {type: string, enum: [standard, express]}
+        payment_method: {type: string, enum: [cod, momo, vnpay]}
+        cart_item_ids:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/Ulid'}
+    OrderItem:
+      type: object
+      required: [id, product_name, product_image, unit_price, quantity, total_price]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        product_id: {$ref: '#/components/schemas/NullableUlid'}
+        shop_id: {$ref: '#/components/schemas/NullableUlid'}
+        product_name: {type: string}
+        product_image: {type: string, format: uri}
+        unit_price: {$ref: '#/components/schemas/MoneyVnd'}
+        quantity: {type: integer, minimum: 1}
+        total_price: {$ref: '#/components/schemas/MoneyVnd'}
+    Order:
+      type: object
+      required: [id, order_code, status, subtotal, shipping_fee, discount_amount, total_amount, payment_method, payment_status, items, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        order_code: {type: string}
+        status: {type: string, enum: [pending, confirmed, processing, shipping, delivered, cancelled]}
+        subtotal: {$ref: '#/components/schemas/MoneyVnd'}
+        shipping_fee: {$ref: '#/components/schemas/MoneyVnd'}
+        discount_amount: {$ref: '#/components/schemas/MoneyVnd'}
+        total_amount: {$ref: '#/components/schemas/MoneyVnd'}
+        payment_method: {type: string, enum: [cod, momo, vnpay]}
+        payment_status: {type: string, enum: [pending, paid, failed, refunded]}
+        payment:
+          allOf:
+            - {$ref: '#/components/schemas/Payment'}
+          nullable: true
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrderItem'}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+    Payment:
+      type: object
+      required: [id, order_id, provider, status, amount]
+      properties:
+        id: {$ref: '#/components/schemas/Ulid'}
+        order_id: {$ref: '#/components/schemas/Ulid'}
+        provider: {type: string, enum: [cod, momo, vnpay]}
+        status: {type: string, enum: [pending, processing, paid, failed, cancelled, refunded, expired]}
+        amount: {type: integer, format: int64, minimum: 0}
+        payment_url: {type: string, format: uri, nullable: true}
+        paid_at: {$ref: '#/components/schemas/NullableTimestamp'}
+        failed_at: {$ref: '#/components/schemas/NullableTimestamp'}
+        expires_at: {$ref: '#/components/schemas/NullableTimestamp'}
+    PostListEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/SuccessEnvelope'}
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Post'}}
+            meta: {$ref: '#/components/schemas/CursorMeta'}
+    CommentListEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/SuccessEnvelope'}
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Comment'}}
+            meta: {$ref: '#/components/schemas/CursorMeta'}
+    MessageListEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/SuccessEnvelope'}
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Message'}}
+            meta: {$ref: '#/components/schemas/CursorMeta'}
+    ConversationListEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/SuccessEnvelope'}
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Conversation'}}
+            meta: {$ref: '#/components/schemas/CursorMeta'}
+    ProductListEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/SuccessEnvelope'}
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Product'}}
+            meta: {$ref: '#/components/schemas/CursorMeta'}
+    OrderListEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/SuccessEnvelope'}
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Order'}}
+            meta: {$ref: '#/components/schemas/PageMeta'}
+security:
+  - bearerAuth: []
